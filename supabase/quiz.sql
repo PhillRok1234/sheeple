@@ -11,6 +11,10 @@ create table if not exists herd.quiz_progress(player uuid, ed int, n int, hints 
 create table if not exists herd.quiz_guesses(ed int, n int, key text, label text not null, c int not null, primary key(ed, n, key));
 alter table herd.quiz_guesses add column if not exists outcome text;
 create table if not exists herd.quiz_limits(ip text, hour timestamptz, kind text, c int not null, primary key(ip, hour, kind));
+-- wie bei Supabase eingespielt: RLS an, Zugriff nur über die security-definer-Funktionen
+alter table herd.quiz_editions enable row level security; alter table herd.quiz_questions enable row level security; alter table herd.quiz_answers enable row level security;
+alter table herd.quiz_wrong enable row level security; alter table herd.quiz_progress enable row level security; alter table herd.quiz_guesses enable row level security;
+alter table herd.quiz_limits enable row level security;
 alter table herd.config add column if not exists quiz_reveal_hourly int not null default 40;
 alter table herd.config add column if not exists quiz_guess_hourly int not null default 600;
 
