@@ -95,7 +95,6 @@ begin
   return jsonb_build_object('hints', (select to_jsonb(q.hints[1:r.hints]) from quiz_questions q where q.ed = p_ed and q.n = p_n));
 end $$;
 
-drop function if exists herd.quiz_limit(text, int);
 create or replace function herd.quiz_limit(p_kind text, mx int) returns void language plpgsql set search_path = herd, extensions, pg_catalog as $$
 declare h jsonb := nullif(current_setting('request.headers', true), '')::jsonb; v_ip text; c int;
 begin
