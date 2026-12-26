@@ -123,6 +123,18 @@ button.mini:active{box-shadow:0 0 0 3px var(--ink),inset 0 -2px 0 #d9a514,1px 1p
 button.mini{display:inline-flex;align-items:center;gap:8px}
 button.mini canvas{width:28px;height:20px;image-rendering:pixelated;flex:none}
 .note a{color:var(--ink)}
+/* Wochenquiz "not that one" */
+.grid20{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:0 6px 6px 0}
+.grid20 button{min-height:50px;padding:0;font-size:24px;text-transform:none}
+.grid20 button.ok{background:var(--tag);color:var(--ink);box-shadow:0 0 0 3px var(--ink),inset 0 -5px 0 #d9a514,4px 4px 0 3px var(--ink)}
+.grid20 button.gone{background:var(--row);color:var(--paper);box-shadow:0 0 0 3px var(--ink),inset 0 -5px 0 var(--ink),4px 4px 0 3px var(--ink)}
+.grid20 button small{display:block;font-size:15px;margin-top:2px}
+ol.hints{padding-left:26px;display:grid;gap:4px;font-size:19px} ol.hints li::marker{color:var(--barn2)}
+.answers{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.answers li{background:var(--paper2);box-shadow:0 0 0 2px var(--ink);padding:3px 7px;font:400 19px/1.1 var(--sys)}
+.answers li.mine{background:var(--tag)}
+.feedback{font:400 21px/1.15 var(--sys);min-height:1.2em}
+.feedback.bad{color:var(--barn2)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -445,7 +457,7 @@ function start() {
       el('li', {}, `${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][S.perDay] ?? S.perDay} questions a day, ${S.seconds} seconds each.`)),
     el('div', { class: 'stats' }, el('span', {}, 'day ', el('b', {}, S.day)), el('span', {}, el('b', {}, nf(S.today)), ' sheep today'), el('span', {}, 'reset in ', el('b', {}, untilReset())), shareButton()),
     el('div', { class: 'actions' }, el('button', { onclick: ask }, S.started ? '▶ keep going' : '▶ join the flock'), S.day > 1 && el('button', { class: 'plain', onclick: practice }, 'practice past days')),
-    S.yesterday && past());
+    quizEntry(), S.yesterday && past());
 }
 function questionScreen({ head, question, left, submit }) {
   const input = el('input', { name: 'a', maxlength: 40, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'send', 'aria-label': 'your answer', placeholder: 'first thing that comes to mind' });
@@ -567,7 +579,7 @@ function finish(note) {
     S.streak > 1 && el('p', {}, `${S.streak}-day streak.`),
     el('div', { class: 'stats' }, el('span', {}, 'know someone who thinks like the herd?'), shareButton()),
     el('div', { class: 'actions' }, share, el('button', { class: 'plain', onclick: refresh }, 'refresh score'), S.day > 1 ? el('button', { class: 'plain', onclick: practice }, '▶ practice past days') : el('button', { class: 'plain', disabled: true }, 'practice opens tomorrow')),
-    note && el('p', { class: 'note', role: 'status' }, note),
+    quizEntry(), note && el('p', { class: 'note', role: 'status' }, note),
     el('div', {}, list(S.results)), S.yesterday && past());
   lastSum = S.sum;
   poll = setInterval(async () => { if (document.hidden || document.querySelector('details[open]')) return; try { S = await api('state'); S.done ? (S.sum !== lastSum && finish()) : start(); } catch {} }, 60000);
@@ -610,6 +622,110 @@ function surveyRun(qs) {
   };
   step();
 }
+/* ---------- weekly quiz "not that one": 20 questions, the obvious answers don't count ---------- */
+let Q = null;
+// eigener Aufruf ohne "resting" zu verändern, damit der Tageswechsel auf dem Startbildschirm weiter greift
+async function qapi(fn, args = {}) {
+  const r = await fetch(`${API}/rest/v1/rpc/herd_quiz_${fn}`, { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ player, ...args }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.message || 'server'), { status: r.status });
+  return data;
+}
+const quizDone = q => q.status > 0;
+const quizUrl = () => LOCAL ? location.origin + '/?quiz' : HOME + '/?quiz';
+function quizLeft(ends) {
+  const m = Math.max(0, Math.round((Date.parse(ends) - Date.now()) / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+  return d ? `${d}d ${h}h` : `${h}h ${m % 60}m`;
+}
+function quizEntry() {
+  const b = el('button', { class: 'plain', onclick: () => quizHome() }, '▶ weekly quiz: not that one');
+  qapi('state').then(q => { if (q.ed) b.textContent = `▶ weekly quiz · ${q.questions.filter(quizDone).length}/20 · ${q.total} pts`; }).catch(() => {});
+  return el('div', { class: 'actions' }, b);
+}
+function quizShare() {
+  const b = el('button', { onclick: async () => {
+    const mark = q => !quizDone(q) ? '⬜' : q.points === 5 ? '🟩' : q.points >= 3 ? '🟨' : q.points >= 1 ? '🟧' : '⬛';
+    const rows = []; for (let i = 0; i < Q.questions.length; i += 5) rows.push(Q.questions.slice(i, i + 5).map(mark).join(''));
+    const text = `Not That One #${Q.ed} 🐑 ${Q.total}/100\n${rows.join('\n')}\n${quizUrl()}`;
+    try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); b.textContent = 'copied'; setTimeout(() => b.textContent = 'share result', 2000); } }
+    catch (e) { if (e.name !== 'AbortError') b.textContent = "couldn't share"; }
+  } }, 'share result');
+  return b;
+}
+function quizBack() {
+  history.replaceState(null, '', location.pathname);
+  load();
+}
+async function quizHome(note) {
+  resting = false;
+  history.replaceState(null, '', location.pathname + '?quiz');
+  document.body.classList.remove('playing');
+  try { Q = await qapi('state'); } catch (e) { return quizFail(e); }
+  if (!Q.ed) return show(kicker('not that one'), el('h2', {}, 'between editions'),
+    el('p', {}, Q.next_starts ? `the next 20 questions arrive in ${quizLeft(Q.next_starts)}.` : 'new questions are on their way.'),
+    el('div', { class: 'actions' }, el('button', { onclick: quizBack }, '▶ daily flock')));
+  const done = Q.questions.filter(quizDone).length, open = Q.questions.find(q => !quizDone(q));
+  show(kicker(`not that one #${Q.ed} · ${done}/20 · new edition in `, el('b', {}, quizLeft(Q.ends))),
+    el('div', { class: 'score' }, el('span', { class: 'tag big' }, String(Q.total)), el('h2', {}, 'name one, but not that one')),
+    el('ul', { class: 'rules' },
+      el('li', {}, 'every question has lots of right answers. the obvious ones are excluded.'),
+      el('li', {}, '5 points per question, minus one for every hint. wrong guesses are free.'),
+      el('li', {}, '20 new questions every monday. play them in any order.')),
+    el('div', { class: 'grid20' }, Q.questions.map(q => el('button', { class: !quizDone(q) ? 'plain' : q.status === 1 ? 'ok' : 'gone', onclick: () => quizQuestion(q.n),
+      'aria-label': `question ${q.n}${quizDone(q) ? `, ${q.points} points` : ''}` }, String(q.n), quizDone(q) && el('small', {}, q.status === 1 ? `${q.points} pts` : 'gave up')))),
+    note && el('p', { class: 'note', role: 'status' }, note),
+    el('div', { class: 'actions' }, open ? el('button', { onclick: () => quizQuestion(open.n) }, done ? '▶ keep going' : '▶ start') : quizShare(), el('button', { class: 'plain', onclick: quizBack }, 'daily flock')),
+    done > 0 && open && el('div', { class: 'stats' }, el('span', {}, `${Q.total} of 100 so far`), quizShare()));
+}
+function quizFail(e, fb) {
+  if (e.message === 'edition-over') return quizHome('a new edition is live. fresh questions!');
+  const text = { 'slow-down': 'easy there. try again in a little while.' }[e.message] ?? (e.status ? 'something went wrong. try again.' : 'no signal · try again');
+  if (fb) { fb.className = 'feedback bad'; fb.textContent = text; return; }
+  show(el('h2', {}, 'hold on'), el('p', {}, text), el('div', { class: 'actions' }, el('button', { onclick: () => quizHome() }, 'reload')));
+}
+async function quizRefresh(n) { try { Q = await qapi('state'); } catch (e) { return quizFail(e); } quizQuestion(n); }
+function quizQuestion(n, keep = '') {
+  const q = Q.questions.find(x => x.n === n);
+  document.body.classList.add('playing'); $('#steps').replaceChildren();
+  const fb = el('p', { class: 'feedback', role: 'status' });
+  const nextOpen = () => { const qs = Q.questions; for (let i = 1; i <= qs.length; i++) { const c = qs[(n - 1 + i) % qs.length]; if (!quizDone(c)) return c.n; } return null; };
+  const go = () => { const m = nextOpen(); m ? quizQuestion(m) : quizHome(); };
+  const head = kicker(`question ${n}/20 · ${q.topic ?? 'mixed'}`, q.asof ? ` · as of ${q.asof}` : '');
+  const hints = q.hints.length ? el('ol', { class: 'hints' }, q.hints.map(h => el('li', {}, h))) : null;
+  if (quizDone(q)) {
+    const answers = el('ul', { class: 'answers', 'aria-label': 'all answers on our list' }, (q.answers ?? []).map(a => el('li', { class: a === q.answer && 'mine' }, a)));
+    return show(head, el('h2', {}, q.text), hints,
+      el('div', { class: 'score' }, el('span', { class: 'tag big' }, String(q.points)), el('h3', {}, q.status === 1 ? `“${q.answer}” counts!` : 'revealed')),
+      el('p', {}, `${q.solved_pct ?? 0}% of players solved this one. every answer on our list:`), answers,
+      el('div', { class: 'actions' }, el('button', { onclick: go }, nextOpen() ? 'next ▶' : '▶ see results'), el('button', { class: 'plain', onclick: () => quizHome() }, 'all 20')));
+  }
+  const input = el('input', { name: 'a', maxlength: 60, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'send', 'aria-label': 'your answer', placeholder: 'your answer', value: keep });
+  const check = el('button', {}, 'check');
+  let busy = false;
+  const run = async (fn, args = {}) => { if (busy) return null; busy = true; try { return await qapi(fn, { ed: Q.ed, n, ...args }); } catch (e) { quizFail(e, fb); return null; } finally { busy = false; } };
+  const hintBtn = el('button', { class: 'plain', type: 'button', disabled: q.hints.length >= 4, onclick: async () => {
+    const r = await run('hint'); if (!r) return; q.hints = r.hints; quizQuestion(n, input.value);
+  } }, q.hints.length >= 4 ? 'no more hints' : `hint ${q.hints.length + 1}/4 · −1`);
+  let sure = false;
+  const revealBtn = el('button', { class: 'plain', type: 'button', onclick: async () => {
+    if (!sure) { sure = true; revealBtn.textContent = 'sure? 0 pts'; return; }
+    if (await run('reveal')) quizRefresh(n);
+  } }, 'give up');
+  const send = async () => {
+    const t = input.value.trim(); if (!t) return input.focus();
+    const r = await run('guess', { answer: t }); if (!r) return;
+    if (r.outcome === 'correct' || r.outcome === 'revealed') return quizRefresh(n);
+    fb.className = 'feedback bad';
+    fb.textContent = r.outcome === 'unknown' ? (q.open ? `“${t}” isn't on our list. it might still be right: our list isn't complete for this one.` : `“${t}” isn't on the list.`)
+      : `“${r.label}”: ${r.reason}`;
+    input.select();
+  };
+  show(head, el('h2', {}, q.text), hints,
+    el('form', { onsubmit: e => { e.preventDefault(); send(); } }, input, fb, el('div', { class: 'actions pair' }, check, hintBtn)),
+    el('div', { class: 'actions pair' }, revealBtn, el('button', { class: 'plain', type: 'button', onclick: go }, 'skip ▶'), el('button', { class: 'plain', type: 'button', onclick: () => quizHome() }, 'all 20')),
+    el('p', { class: 'note' }, `worth ${5 - q.hints.length} points right now.`));
+  input.focus({ preventScroll: true });
+}
 // Geheimer Neustart: 5x schnell auf "SHEEPLE" tippen
 let taps = [];
 function secretTap() {
@@ -621,7 +737,7 @@ function secretTap() {
 }
 document.querySelector('header .logo').addEventListener('click', secretTap);
 document.querySelector('#title h1').addEventListener('click', secretTap);
-async function load() { if (SURVEY) return surveyHome(); try { S = await api('state'); S.done ? finish() : start(); } catch (e) { fail(e); } }
+async function load() { if (SURVEY) return surveyHome(); if (new URLSearchParams(location.search).has('quiz')) return quizHome(); try { S = await api('state'); S.done ? finish() : start(); } catch (e) { fail(e); } }
 load();
 // new day: a tab left open on the start or end screen picks up the next day by itself
 async function checkDay() {

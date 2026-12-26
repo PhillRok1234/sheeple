@@ -115,7 +115,7 @@ test('Neue Spieler pro Anschluss begrenzt, auch ohne festgesetzte Uhr', async ()
 test('Schnittstelle: nur drei Funktionen für Besucher', async () => {
   const fns = (await db.query(`select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'herd') and has_function_privilege('anon', p.oid, 'execute')`)).rows.map(r => r.f).sort();
-  assert.deepEqual(fns, ['herd_answer(uuid,integer,integer,text)', 'herd_next(uuid)', 'herd_practice_answer(uuid,integer,integer,text)', 'herd_practice_next(uuid)', 'herd_reset(uuid)', 'herd_state(uuid)', 'herd_survey_answer(uuid,integer,text)', 'herd_survey_next(uuid)']);
+  assert.deepEqual(fns, ['herd_answer(uuid,integer,integer,text)', 'herd_next(uuid)', 'herd_practice_answer(uuid,integer,integer,text)', 'herd_practice_next(uuid)', 'herd_quiz_guess(uuid,integer,integer,text)', 'herd_quiz_hint(uuid,integer,integer)', 'herd_quiz_reveal(uuid,integer,integer)', 'herd_quiz_state(uuid)', 'herd_reset(uuid)', 'herd_state(uuid)', 'herd_survey_answer(uuid,integer,text)', 'herd_survey_next(uuid)']);
   assert.equal(await one(`select has_schema_privilege('anon', 'herd', 'usage')`), false);
 });
 

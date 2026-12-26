@@ -1,5 +1,5 @@
 // Lokale Postgres-Datenbank (PGlite) mit Schema und Fragen, für Tests und den Entwicklungsserver.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { PGlite } from '@electric-sql/pglite';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
@@ -15,5 +15,7 @@ export async function openDb({ start = '2026-12-14', dataDir } = {}) {
   await db.exec(file('supabase/schema.sql'));
   if (fresh) await db.query(`insert into herd.config(start_date) values ($1)`, [start]);
   await db.exec(execFileSync(process.execPath, [new URL('./seed.mjs', import.meta.url).pathname], { encoding: 'utf8' }));
+  await db.exec(file('supabase/quiz.sql'));
+  if (existsSync(new URL('../private/quiz.txt', import.meta.url))) await db.exec(execFileSync(process.execPath, [new URL('./quiz-seed.mjs', import.meta.url).pathname], { encoding: 'utf8' }));
   return db;
 }

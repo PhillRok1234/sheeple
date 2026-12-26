@@ -3,12 +3,17 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "node tools/dev.mjs",
     "seed": "node tools/seed.mjs > supabase/seed.sql",
     "images": "node tools/images.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "quiz-seed": "node tools/quiz-seed.mjs > private/quiz-seed.sql"
   },
-  "devDependencies": { "@electric-sql/pglite": "0.6.3" }
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
 }
